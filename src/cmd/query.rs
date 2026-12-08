@@ -1,6 +1,7 @@
 use std::io::{self, Write};
+use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::cmd::{Query, Run};
 use crate::config;
@@ -76,7 +77,17 @@ impl Query {
         let handle = &mut io::stdout();
 
         let mut stream = stream.peekable();
-        stream.peek().context("no match found")?;
+        if stream.peek().is_none() {
+            // A file that exists but is not a directory can never be a match,
+            // so say that instead of the misleading "no match found".
+            if let [keyword] = self.keywords.as_slice() {
+                let path = Path::new(keyword);
+                if path.exists() && !path.is_dir() {
+                    bail!("not a directory: {}", path.display());
+                }
+            }
+            bail!("no match found");
+        }
         let dir = stream
             .find(|dir| Some(dir.path.as_ref()) != self.exclude.as_deref())
             .context("you are already in the only match")?;
