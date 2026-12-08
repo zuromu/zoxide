@@ -258,6 +258,23 @@ impl<'a> Database<'a> {
         self.dirty = true;
     }
 
+    /// Sorts by score, but puts directories whose trailing path components
+    /// match `keyword` exactly first.
+    pub fn sort_by_score_exact(&mut self, now: Epoch, keyword: Option<&str>) {
+        let Some(keyword) = keyword else {
+            self.sort_by_score(now);
+            return;
+        };
+        let keyword = util::to_lowercase(keyword);
+        self.dirs.sort_by_cached_key(|dir| {
+            let path = util::to_lowercase(&*dir.path);
+            let exact = Path::new(path.as_str()).ends_with(keyword.as_str());
+            // Scores are non-negative, so the bit pattern orders like the number.
+            (exact, dir.score(now).to_bits())
+        });
+        self.dirty = true;
+    }
+
     pub fn dirty(&self) -> bool {
         self.dirty
     }

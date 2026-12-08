@@ -9,7 +9,7 @@ use crate::util::{self, MONTH};
 /// Yields matching directories from highest to lowest score, removing stale
 /// ones.
 pub fn stream<'a>(db: &mut Database<'a>, options: StreamOptions) -> impl Iterator<Item = Dir<'a>> {
-    db.sort_by_score(options.now);
+    db.sort_by_score_exact(options.now, options.keywords.last().map(String::as_str));
     let idxs = (0..db.dirs().len()).rev();
     Stream { db, idxs, options }
 }
@@ -206,5 +206,22 @@ mod tests {
         let options = StreamOptions::new(0).with_keywords(keywords.iter());
         let stream = Stream { db, idxs: (0..0).rev(), options };
         assert_eq!(is_match, stream.filter_by_keywords(path));
+    }
+
+    #[test]
+    fn exact_match_takes_priority_over_score() {
+        let now = 0;
+        let mut db = Database {
+            path: PathBuf::new(),
+            dirs: vec![
+                Dir { path: "/home/user/prust".into(), rank: 100.0, last_accessed: now },
+                Dir { path: "/home/user/rust".into(), rank: 1.0, last_accessed: now },
+            ],
+            dirty: false,
+            exclude_dirs: Vec::new(),
+        };
+        let options = StreamOptions::new(now).with_keywords(["rust"]);
+        let matches: Vec<_> = stream(&mut db, options).map(|dir| dir.path.into_owned()).collect();
+        assert_eq!(matches, ["/home/user/rust", "/home/user/prust"]);
     }
 }
